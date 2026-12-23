@@ -22,7 +22,7 @@ from app.alerts import live_price, send_push, start_checker
 from app.fin_summary import FIN_SCHEMA, FinancialSummary
 from app.ibkr import IBGateway
 from app.portfolio import download_fund_profile
-from app.routes import admin, alerts, fin_summaries, portfolio, series, summaries, watchlist
+from app.routes import admin, alerts, fin_summaries, portfolio, series, settings as settings_routes, summaries, watchlist
 from app.summary import SummaryCache, run_claude
 
 # Not in every platform's MIME table; browsers want this type for the PWA manifest.
@@ -60,6 +60,8 @@ def create_app(
     app = FastAPI(title="Stock Tracker", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.settings = settings
     app.state.db = Database(settings.db_path)
+    # Tailnet login -> when it was last recorded as seen (see app.auth).
+    app.state.tailnet_seen = {}
     app.state.history = HistoryCache(settings.cache_ttl_seconds, loader)
     app.state.news = TTLCache(settings.cache_ttl_seconds, news_loader)
     # Keyed by (search query, start, end).
@@ -111,6 +113,7 @@ def create_app(
     app.include_router(alerts.router)
     app.include_router(admin.router)
     app.include_router(portfolio.router)
+    app.include_router(settings_routes.router)
 
     static_dir = os.path.abspath(settings.static_dir)
     index = os.path.join(static_dir, "index.html")

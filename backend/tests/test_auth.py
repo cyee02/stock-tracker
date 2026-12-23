@@ -43,7 +43,7 @@ def test_no_token_rejected(client):
 
 def test_admin_key_works(client):
     r = client.get("/api/me", headers=auth(ADMIN))
-    assert r.json() == {"role": "admin", "name": "Owner"}
+    assert r.json() == {"role": "admin", "name": "Owner", "portfolio": True}
     r = client.get("/api/series?ticker=fake&period=1y&start=2015-01-01", headers=auth(ADMIN))
     assert r.status_code == 200
     body = r.json()
@@ -63,7 +63,7 @@ def test_share_link_lifecycle(client):
     link = r.json()
     assert len(link["token"]) >= 40
 
-    assert client.get("/api/me", headers=auth(link["token"])).json() == {"role": "viewer", "name": "Alice"}
+    assert client.get("/api/me", headers=auth(link["token"])).json() == {"role": "viewer", "name": "Alice", "portfolio": False}
     assert client.get("/api/series?ticker=FAKE", headers=auth(link["token"])).status_code == 200
     assert client.get("/api/admin/links", headers=auth(link["token"])).status_code == 403
 

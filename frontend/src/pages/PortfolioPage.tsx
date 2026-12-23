@@ -60,8 +60,9 @@ export default function PortfolioPage() {
         <div>
           <h1>Portfolio</h1>
           <p className="muted">
-            Your IBKR holdings by weight and asset class. A fund counts as what it holds: a REIT ETF is Real Estate, a
-            gold ETF Alternatives, a 60/40 fund splits between Equities and Bonds.
+            {data && !data.can_edit ? "The owner's" : "Your"} IBKR holdings by weight and asset class. A fund counts as
+            what it holds: a REIT ETF is Real Estate, a gold ETF Alternatives, a 60/40 fund splits between Equities and
+            Bonds.
           </p>
         </div>
         <button className="pill" onClick={refresh} disabled={loading}>
@@ -113,7 +114,7 @@ export default function PortfolioPage() {
             )}
           </section>
 
-          {data.unclassified.length > 0 && (
+          {data.can_edit && data.unclassified.length > 0 && (
             <div className="card pf-notice">
               {data.unclassified.length === 1 ? "1 holding needs" : `${data.unclassified.length} holdings need`} a
               class, since no fund data was found: <strong>{data.unclassified.join(", ")}</strong>. Pick one with Edit
@@ -145,7 +146,7 @@ export default function PortfolioPage() {
                     <th className="num">Unrealized P&L</th>
                     <th>Asset class</th>
                     <th>Style</th>
-                    <th />
+                    {data.can_edit && <th />}
                   </tr>
                 </thead>
                 <tbody>
@@ -279,7 +280,7 @@ function HoldingRow({ p, data, onSaved }: { p: PortfolioPosition; data: Portfoli
   const [tag, setTag] = useState<string>(p.override?.tag ?? "auto");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const editable = p.con_id !== null;
+  const editable = data.can_edit && p.con_id !== null;
 
   const save = () => {
     if (p.con_id === null) return;
@@ -342,26 +343,28 @@ function HoldingRow({ p, data, onSaved }: { p: PortfolioPosition; data: Portfoli
           p.tag && <span className="pf-tag">{p.tag}</span>
         )}
       </td>
-      <td>
-        <div className="pf-actions">
-          {editable &&
-            (editing ? (
-              <>
-                <button onClick={save} disabled={busy}>
-                  {busy ? "Saving…" : "Save"}
+      {data.can_edit && (
+        <td>
+          <div className="pf-actions">
+            {editable &&
+              (editing ? (
+                <>
+                  <button onClick={save} disabled={busy}>
+                    {busy ? "Saving…" : "Save"}
+                  </button>
+                  <button className="link-button" onClick={() => setEditing(false)} disabled={busy}>
+                    Cancel
+                  </button>
+                  {err && <span className="error-text">{err}</span>}
+                </>
+              ) : (
+                <button className="link-button" onClick={() => setEditing(true)}>
+                  Edit
                 </button>
-                <button className="link-button" onClick={() => setEditing(false)} disabled={busy}>
-                  Cancel
-                </button>
-                {err && <span className="error-text">{err}</span>}
-              </>
-            ) : (
-              <button className="link-button" onClick={() => setEditing(true)}>
-                Edit
-              </button>
-            ))}
-        </div>
-      </td>
+              ))}
+          </div>
+        </td>
+      )}
     </tr>
   );
 }

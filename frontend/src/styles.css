@@ -490,3 +490,17 @@ td.down { color: var(--c-down); }
   .pf-holdings th, .pf-holdings td { padding: 8px 10px; }
   .nav-links a { padding: 4px 8px; }
 }
+
+/* --- Settings --- */
+.settings-section h2 { margin-bottom: 4px; }
+.settings-section h3 { margin: 12px 0 4px; font-size: 16px; }
+.settings-section h4 { margin: 18px 0 6px; font-size: 14px; color: var(--fg-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.settings-lead { margin: 0 0 12px; font-size: 14px; max-width: 70ch; }
+.settings-note { font-size: 13px; margin: 4px 0 8px; }
+.settings-you { margin: 8px 0 0; font-size: 14px; }
+.settings-people { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.settings-person { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.settings-person-who { display: flex; flex-direction: column; min-width: 0; }
+.settings-person-who .muted { font-size: 13px; overflow-wrap: anywhere; }
+.settings-add { margin: 14px 0 0; padding: 0; border: 0; }
+.settings-section code { font-size: 13px; }

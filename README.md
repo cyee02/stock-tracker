@@ -64,7 +64,7 @@ Alerts use Web Push. The server makes its own signing key (VAPID) on first use a
 
 ## Portfolio
 
-**◔ Portfolio** in the top bar (`/portfolio`) shows your Interactive Brokers account: the total in your base currency, how it splits across asset classes, and every holding with its weight, value and unrealized P&L. Only the owner sees it; share-link viewers don't get the tab and the API refuses them.
+**◔ Portfolio** in the top bar (`/portfolio`) shows your Interactive Brokers account: the total in your base currency, how it splits across asset classes, and every holding with its weight, value and unrealized P&L. You see it, and so do tailnet users you allow under **⚙ Settings → Privacy** (see [Settings](#settings)); they see it read-only. Share-link viewers never get the tab, and the API refuses them.
 
 Holdings, prices, cash balances and exchange rates all come from IBKR, through **IB Gateway** running next to the app (see [Deploy to a Mac mini](#deploy-to-a-mac-mini)). IBKR refreshes position prices every few minutes; **Refresh** reloads the page's numbers. The connection is read-only: the app can't place or change orders.
 
@@ -77,6 +77,8 @@ The class comes from, in order: your own choice; IBKR's security type (bonds, cr
 
 Click a class in the allocation table to list only the holdings in it. The line under the title shows whether IB Gateway is connected, since when, and any recent drops.
 
+People you share the portfolio with see the same page without **Edit**, with your IBKR account number hidden (`U•••••67`), and without the gateway's error details.
+
 Without IB Gateway (local development, Fly.io), `IB_HOST` is unset and the page says the gateway isn't set up. Settings:
 
 | Variable | Default | Meaning |
@@ -85,6 +87,16 @@ Without IB Gateway (local development, Fly.io), `IB_HOST` is unset and the page 
 | `IB_PORT` | `4003` | Its API port: 4003 for a live account, 4004 for paper |
 | `IB_CLIENT_ID` | `17` | The API client id this app connects with |
 | `IB_ACCOUNT` | unset | Which account, only if the login manages several |
+
+## Settings
+
+**⚙ Settings** in the top bar (`/settings`) is for the owner only.
+
+**Privacy → Who can see your portfolio** lists the tailnet users allowed to open the Portfolio page. Add someone by their Tailscale login (`name@example.com`), or press **Allow** next to them under **Recently opened the app**: anyone on your tailnet who opens the app shows up there, even though they can't get in yet. **Remove** takes effect on their next request.
+
+An allowed person gets in as a read-only viewer: the Portfolio page plus the rest of the app the way a share-link viewer sees it. They can't change classifications, the watchlist, alerts or settings.
+
+This needs `TAILSCALE_AUTH=1` and `TAILSCALE_ALLOWED_LOGINS` set to your own login(s). Without `TAILSCALE_ALLOWED_LOGINS`, everyone on your tailnet is treated as you and already sees everything; the page says so in red.
 
 ## Install on iPhone
 
@@ -131,8 +143,12 @@ There are two ways to prove who you are, and you can run either alone or both to
 `Tailscale-User-Login` header that `tailscale serve` attaches to each request,
 and treats that user as the owner. Nothing to type, nothing to leak, nothing to
 rotate. Set `TAILSCALE_ALLOWED_LOGINS` to a comma-separated list of logins to
-restrict which tailnet users get in; leave it unset to allow any of them, which
-is only appropriate on a tailnet where you are the sole user.
+restrict which tailnet users count as the owner; leave it unset to treat all of
+them as the owner, which is only appropriate on a tailnet where you are the sole
+user. Other tailnet users are turned away, unless you allowed them to see the
+portfolio under [Settings](#settings): they then get in read-only, like a
+share-link viewer who can also see the portfolio. The list is checked on every
+request, so removing someone cuts them off at once.
 
 The header is only honoured when the request arrives over loopback and carries
 no `Tailscale-Funnel-Request` header. That makes `scripts/start-tailscale.sh` the
@@ -144,8 +160,9 @@ supported way to run it — see [Serve it on your tailnet](#serve-it-on-your-tai
 - **People you share with**: open `/admin`, type a name, click **Create link**, and send them the URL. It's shown only once because only a hash is stored. Each person has their own link. **Revoke** cuts off that person immediately, and the table shows when each link was last used.
 - Anyone without a valid token sees "Access required".
 
-The Portfolio page and its API (`/api/portfolio`) are owner-only: share links
-never see holdings.
+The Portfolio page and its API (`/api/portfolio`) are for the owner and the
+tailnet users the owner allowed; share links never see holdings. Changing how a
+holding is classified, and Settings, are owner-only.
 
 `ADMIN_KEY` is optional when `TAILSCALE_AUTH=1`; otherwise it is required and
 must be at least 16 characters. To revoke *everything*, including your own
