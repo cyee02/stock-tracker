@@ -62,6 +62,31 @@ CREATE TABLE IF NOT EXISTS alert_state (
     PRIMARY KEY (ticker, line)
 );
 
+-- The owner's corrections to how a holding is classified, by IBKR contract id.
+-- asset_class NULL keeps the automatic class; tag NULL keeps the automatic tag,
+-- and tag '' means "no tag".
+CREATE TABLE IF NOT EXISTS portfolio_overrides (
+    con_id INTEGER PRIMARY KEY,
+    symbol TEXT NOT NULL,
+    asset_class TEXT,
+    tag TEXT,
+    updated_at TEXT NOT NULL
+);
+
+-- Tailnet users (by Tailscale login) the owner allowed to see the portfolio.
+CREATE TABLE IF NOT EXISTS portfolio_viewers (
+    login TEXT PRIMARY KEY,
+    added_at TEXT NOT NULL
+);
+
+-- Tailnet users who have opened the app, whether or not they got in, so the
+-- owner can pick them in Settings instead of typing their login.
+CREATE TABLE IF NOT EXISTS tailnet_users (
+    login TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    last_seen TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS alert_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ticker TEXT NOT NULL,
@@ -73,6 +98,7 @@ CREATE TABLE IF NOT EXISTS alert_events (
     created_at TEXT NOT NULL
 );
 """
+
 
 
 def _now() -> str:
@@ -260,6 +286,68 @@ class Database:
     def list_alert_events(self, limit: int = 20) -> list[dict]:
         with self._connect() as conn:
             rows = conn.execute("SELECT * FROM alert_events ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def portfolio_overrides(self) -> dict[int, dict]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM portfolio_overrides").fetchall()
+        return {r["con_id"]: {"asset_class": r["asset_class"], "tag": r["tag"]} for r in rows}
+
+    def set_portfolio_override(self, con_id: int, symbol: str, asset_class: str | None, tag: str | None) -> None:
+        """Both None removes the override."""
+        with self._connect() as conn:
+            if asset_class is None and tag is None:
+                conn.execute("DELETE FROM portfolio_overrides WHERE con_id = ?", (con_id,))
+                return
+            conn.execute(
+                """
+                INSERT INTO portfolio_overrides (con_id, symbol, asset_class, tag, updated_at) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (con_id) DO UPDATE SET symbol = excluded.symbol, asset_class = excluded.asset_class,
+                    tag = excluded.tag, updated_at = excluded.updated_at
+                """,
+                (con_id, symbol, asset_class, tag, _now()),
+            )
+
+    def list_portfolio_viewers(self) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT v.login, v.added_at, u.name, u.last_seen FROM portfolio_viewers v
+                LEFT JOIN tailnet_users u ON u.login = v.login ORDER BY v.added_at
+                """
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def add_portfolio_viewer(self, login: str) -> bool:
+        """False when they were already allowed."""
+        with self._connect() as conn:
+            cur = conn.execute(
+                "INSERT INTO portfolio_viewers (login, added_at) VALUES (?, ?) ON CONFLICT (login) DO NOTHING",
+                (login, _now()),
+            )
+            return cur.rowcount > 0
+
+    def remove_portfolio_viewer(self, login: str) -> bool:
+        with self._connect() as conn:
+            return conn.execute("DELETE FROM portfolio_viewers WHERE login = ?", (login,)).rowcount > 0
+
+    def is_portfolio_viewer(self, login: str) -> bool:
+        with self._connect() as conn:
+            return conn.execute("SELECT 1 FROM portfolio_viewers WHERE login = ?", (login,)).fetchone() is not None
+
+    def record_tailnet_user(self, login: str, name: str) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO tailnet_users (login, name, last_seen) VALUES (?, ?, ?)
+                ON CONFLICT (login) DO UPDATE SET name = excluded.name, last_seen = excluded.last_seen
+                """,
+                (login, name, _now()),
+            )
+
+    def list_tailnet_users(self, limit: int = 50) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM tailnet_users ORDER BY last_seen DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]
 
 

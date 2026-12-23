@@ -454,6 +454,23 @@ export interface SummariesOverview {
 export interface Me {
   role: "admin" | "viewer";
   name: string;
+  /** May see the owner's portfolio: the owner, and tailnet users the owner allowed. */
+  portfolio: boolean;
+}
+
+export interface TailnetUser {
+  login: string;
+  name: string | null;
+  last_seen: string | null;
+}
+
+export interface PrivacySettings {
+  tailscale_auth: boolean;
+  owner_logins: string[];
+  /** Every tailnet user is treated as the owner, so the viewer list can't keep anyone out. */
+  open_to_tailnet: boolean;
+  portfolio_viewers: (TailnetUser & { added_at: string })[];
+  seen: TailnetUser[];
 }
 
 export interface ShareLink {
@@ -463,6 +480,62 @@ export interface ShareLink {
   last_used_at: string | null;
   revoked: boolean;
   token?: string;
+}
+
+export type AssetClass = "Equities" | "Bonds" | "Real Estate" | "Alternatives" | "Cash" | "Unclassified";
+
+export interface GatewayStatus {
+  configured: boolean;
+  connected: boolean;
+  host?: string;
+  connected_since?: string | null;
+  last_error?: string | null;
+  last_attempt?: string | null;
+  accounts?: string[];
+  reconnects?: number;
+  recent_disconnects?: string[];
+}
+
+export interface PortfolioPosition {
+  /** Contract id, or "cash:<currency>" for a cash balance. */
+  id: string;
+  con_id: number | null;
+  symbol: string;
+  name: string;
+  sec_type: string;
+  currency: string;
+  exchange: string;
+  quantity: number;
+  price: number | null;
+  market_value: number | null;
+  value_base: number | null;
+  weight: number | null;
+  avg_cost: number | null;
+  unrealized_pnl: number | null;
+  /** Asset class -> fraction of this holding; sums to 1. */
+  split: Partial<Record<AssetClass, number>>;
+  tag: string | null;
+  source: "override" | "ibkr" | "category" | "name" | "holdings" | "none";
+  reason: string;
+  override: { asset_class: string | null; tag: string | null } | null;
+}
+
+export interface PortfolioResponse {
+  account: string;
+  base_currency: string;
+  as_of: string;
+  net_liquidation: number | null;
+  total: number;
+  allocation: { asset_class: AssetClass; value: number; weight: number }[];
+  tags: { tag: string; value: number; weight: number }[];
+  positions: PortfolioPosition[];
+  unclassified: string[];
+  warnings: string[];
+  asset_classes: AssetClass[];
+  tag_options: string[];
+  /** False for tailnet users the owner shared the portfolio with. */
+  can_edit: boolean;
+  gateway: GatewayStatus;
 }
 
 export class ApiError extends Error {
@@ -500,6 +573,26 @@ export const api = {
     ),
   returns: (ticker: string) => request<ReturnsResponse>(`/api/returns?ticker=${encodeURIComponent(ticker)}`),
   watchlist: () => request<WatchlistResponse>("/api/watchlist"),
+  portfolio: () => request<PortfolioResponse>("/api/portfolio"),
+  portfolioStatus: () => request<GatewayStatus>("/api/portfolio/status"),
+  /** null keeps the automatic value; for the tag, "" means "no tag". */
+  setPortfolioOverride: (conId: number, symbol: string, assetClass: string | null, tag: string | null) =>
+    request<{ ok: boolean }>(`/api/portfolio/overrides/${conId}`, {
+      method: "PUT",
+      body: JSON.stringify({ symbol, asset_class: assetClass, tag }),
+    }),
+  privacySettings: () => request<PrivacySettings>("/api/settings/privacy"),
+  allowPortfolioViewer: (login: string) =>
+    request<PrivacySettings>("/api/settings/privacy/portfolio-viewers", {
+      method: "POST",
+      body: JSON.stringify({ login }),
+    }),
+  removePortfolioViewer: (login: string) =>
+    request<PrivacySettings>(`/api/settings/privacy/portfolio-viewers/${encodeURIComponent(login)}`, {
+      method: "DELETE",
+    }),
+  clearPortfolioOverride: (conId: number) =>
+    request<void>(`/api/portfolio/overrides/${conId}`, { method: "DELETE" }),
   watchlistTickers: () => request<{ tickers: string[] }>("/api/watchlist/tickers"),
   watch: (ticker: string) =>
     request<{ tickers: string[] }>(`/api/watchlist/${encodeURIComponent(ticker)}`, { method: "PUT" }),

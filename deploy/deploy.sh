@@ -20,9 +20,10 @@ cd "$(dirname "$0")/.."
 # ---- Per-repo settings -------------------------------------------------------
 # Never printed; masked in the Actions log and redacted from container logs.
 # (This app's Tailscale auth key, TS_AUTHKEY_<REPO>, is added automatically.)
-SECRETS=(CLAUDE_CODE_OAUTH_TOKEN ADMIN_KEY)
+SECRETS=(CLAUDE_CODE_OAUTH_TOKEN ADMIN_KEY TWS_USERID TWS_PASSWORD)
 # Printed as set / - only.
-SETTINGS=(TS_EXTRA_ARGS TAILSCALE_ALLOWED_LOGINS TZ CLAUDE_MODEL ALERT_INTERVAL_SECONDS)
+SETTINGS=(TS_EXTRA_ARGS TAILSCALE_ALLOWED_LOGINS TZ CLAUDE_MODEL ALERT_INTERVAL_SECONDS
+          IB_TRADING_MODE IB_PORT IB_ACCOUNT IB_AUTO_RESTART_TIME)
 # Host folders the containers bind-mount; created before starting.
 HOST_DIRS=()
 # ------------------------------------------------------------------------------

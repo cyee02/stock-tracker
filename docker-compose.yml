@@ -8,7 +8,7 @@
 # or bind it to 0.0.0.0.
 #
 # Deploy with ./deploy/deploy.sh. Settings and keys (TS_AUTHKEY_STOCK_TRACKER,
-# CLAUDE_CODE_OAUTH_TOKEN, ...) come from the shell environment; see
+# CLAUDE_CODE_OAUTH_TOKEN, TWS_PASSWORD, ...) come from the shell environment; see
 # deploy/zshrc.example. Don't run `docker compose config` where its output is
 # kept: it prints the resolved keys.
 
@@ -63,6 +63,12 @@ services:
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
       CLAUDE_MODEL: ${CLAUDE_MODEL:-}
       ALERT_INTERVAL_SECONDS: ${ALERT_INTERVAL_SECONDS:-300}
+      # IB Gateway below, by its service name: the tailscale container is on the
+      # compose network, and the app shares its network. 4003 is the gateway's
+      # live-account API port (4004 for paper).
+      IB_HOST: ib-gateway
+      IB_PORT: ${IB_PORT:-4003}
+      IB_ACCOUNT: ${IB_ACCOUNT:-}
     volumes:
       - app-data:/data
     healthcheck:
@@ -71,6 +77,32 @@ services:
       timeout: 5s
       start_period: 20s
       retries: 3
+    restart: unless-stopped
+
+  # IBKR's IB Gateway, kept logged in by IBC, for the Portfolio page. The app
+  # connects to it read-only. Its API port is not published: only containers on
+  # this compose network reach it, never the host or the tailnet.
+  #
+  # Logging in needs the IBKR Mobile 2FA prompt approved on your phone: on the
+  # first start, after the container is recreated, and once a week (IBKR's weekly
+  # re-authentication). The nightly restart at AUTO_RESTART_TIME needs no 2FA.
+  # While it waits, the Portfolio page says it can't reach IBKR.
+  #
+  # Pinned: the image switches from IBC to ibcontroller on master no earlier than
+  # 2027-01-10, and that change breaks these settings.
+  ib-gateway:
+    image: ghcr.io/gnzsnz/ib-gateway:10.50.1l
+    environment:
+      TWS_USERID: ${TWS_USERID:-}
+      TWS_PASSWORD: ${TWS_PASSWORD:-}
+      TRADING_MODE: ${IB_TRADING_MODE:-live}
+      # The API can read the account but never place or change orders.
+      READ_ONLY_API: "yes"
+      AUTO_RESTART_TIME: ${IB_AUTO_RESTART_TIME:-11:45 PM}
+      TWOFA_TIMEOUT_ACTION: restart
+      RELOGIN_AFTER_TWOFA_TIMEOUT: "yes"
+      TIME_ZONE: ${TZ:-Etc/UTC}
+      TZ: ${TZ:-Etc/UTC}
     restart: unless-stopped
 
 volumes:

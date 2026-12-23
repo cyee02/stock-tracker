@@ -1,4 +1,5 @@
 import hmac
+import time
 from dataclasses import dataclass
 
 from fastapi import Depends, HTTPException, Request, status
@@ -16,6 +17,25 @@ LOOPBACK = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1"})
 class Viewer:
     role: str  # "admin" | "viewer"
     name: str
+    # The tailnet login, when Tailscale identified the caller.
+    login: str | None = None
+    # May see the owner's IBKR portfolio: the owner, and tailnet users the
+    # owner allowed under Settings → Privacy. Never share-link viewers.
+    portfolio: bool = False
+
+
+# Tailnet users seen recently, so Settings can offer them by name. Written at
+# most this often per login, not on every request.
+SEEN_EVERY_SECONDS = 300
+
+
+def _note_seen(request: Request, login: str, name: str) -> None:
+    last_seen: dict[str, float] = request.app.state.tailnet_seen
+    now = time.monotonic()
+    if login in last_seen and now - last_seen[login] < SEEN_EVERY_SECONDS:
+        return
+    last_seen[login] = now
+    request.app.state.db.record_tailnet_user(login, name)
 
 
 def _tailnet_viewer(request: Request) -> Viewer | None:
@@ -51,11 +71,17 @@ def _tailnet_viewer(request: Request) -> Viewer | None:
     login = request.headers.get("tailscale-user-login", "").strip().lower()
     if not login:
         return None
+    name = request.headers.get("tailscale-user-name", "").strip() or login
+    _note_seen(request, login, name)
     allowed = settings.tailscale_allowed_logins
-    if allowed and login not in allowed:
-        return None
-
-    return Viewer(role="admin", name=request.headers.get("tailscale-user-name", "").strip() or login)
+    if not allowed or login in allowed:
+        return Viewer(role="admin", name=name, login=login, portfolio=True)
+    # Not the owner: let in only someone the owner allowed to see the portfolio,
+    # and then read-only, like a share-link viewer. Checked on every request, so
+    # removing someone takes effect at once.
+    if request.app.state.db.is_portfolio_viewer(login):
+        return Viewer(role="viewer", name=name, login=login, portfolio=True)
+    return None
 
 
 def require_viewer(
@@ -73,7 +99,7 @@ def require_viewer(
     # Guard the empty key: under TAILSCALE_AUTH there may be no ADMIN_KEY at
     # all, and comparing "" against "" would hand admin to any empty token.
     if settings.admin_key and hmac.compare_digest(token.encode(), settings.admin_key.encode()):
-        return Viewer(role="admin", name="Owner")
+        return Viewer(role="admin", name="Owner", portfolio=True)
     link = request.app.state.db.find_active_link(token)
     if link is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This link is invalid or has been revoked")
@@ -83,4 +109,10 @@ def require_viewer(
 def require_admin(viewer: Viewer = Depends(require_viewer)) -> Viewer:
     if viewer.role != "admin":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Admin access required")
+    return viewer
+
+
+def require_portfolio(viewer: Viewer = Depends(require_viewer)) -> Viewer:
+    if not viewer.portfolio:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "The owner hasn't shared the portfolio with you")
     return viewer

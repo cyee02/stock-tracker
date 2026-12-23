@@ -18,7 +18,19 @@ export TAILSCALE_ALLOWED_LOGINS="you@example.com"
 # Your time zone; "Latest news" summaries are saved per local day.
 export TZ="Asia/Singapore"
 
+# IBKR login for IB Gateway (the Portfolio page). Best as a second username
+# made for this under your account (Settings > Users & Access Rights): IBKR
+# allows one session per username, so the gateway and your phone or TWS would
+# otherwise log each other out. A second username needs its own market data
+# subscriptions. Approve the IBKR Mobile 2FA prompt when the gateway first starts,
+# and once a week after that.
+export TWS_USERID="REPLACE_ME"
+export TWS_PASSWORD="REPLACE_ME"
+
 # Optional (the tailnet machine name is set in docker-compose.yml, not here)
+# export IB_TRADING_MODE=paper         # default live; paper also needs IB_PORT=4004
+# export IB_ACCOUNT=U1234567           # only if the login manages several accounts
+# export IB_AUTO_RESTART_TIME="11:45 PM"  # gateway's nightly restart (no 2FA), in TZ
 # export CLAUDE_MODEL="sonnet"
 # export ADMIN_KEY="..."               # lets callers off the tailnet in with ?t=<key> (16+ chars)
 # export ALERT_INTERVAL_SECONDS=300

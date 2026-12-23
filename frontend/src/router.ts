@@ -3,7 +3,7 @@
  * (ticker, chart, tab) is still there after a visit to another page.
  */
 
-export const ROUTES = ["/", "/watchlist", "/summaries"] as const;
+export const ROUTES = ["/", "/watchlist", "/summaries", "/portfolio", "/settings"] as const;
 export type Route = (typeof ROUTES)[number];
 
 const LAST_CHART_KEY = "stock-tracker-last-chart";
