@@ -20,7 +20,9 @@ from app.market import (
 )
 from app.alerts import live_price, send_push, start_checker
 from app.fin_summary import FIN_SCHEMA, FinancialSummary
-from app.routes import admin, alerts, fin_summaries, series, summaries, watchlist
+from app.ibkr import IBGateway
+from app.portfolio import download_fund_profile
+from app.routes import admin, alerts, fin_summaries, portfolio, series, summaries, watchlist
 from app.summary import SummaryCache, run_claude
 
 # Not in every platform's MIME table; browsers want this type for the PWA manifest.
@@ -39,6 +41,8 @@ def create_app(
     summarizer=None,
     peers_loader=download_peers,
     fin_summarizer=None,
+    gateway=None,
+    fund_profile_loader=download_fund_profile,
 ) -> FastAPI:
     settings = settings or get_settings()
 
@@ -46,8 +50,12 @@ def create_app(
     async def lifespan(app: FastAPI):
         # Watches the watchlist for price alerts while the server runs.
         app.state.alert_checker = start_checker(app)
+        if app.state.gateway is not None:
+            app.state.gateway.start()
         yield
         app.state.alert_checker.stop()
+        if app.state.gateway is not None:
+            app.state.gateway.stop()
 
     app = FastAPI(title="Stock Tracker", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.settings = settings
@@ -62,6 +70,12 @@ def create_app(
     app.state.price_loader = price_loader
     app.state.pusher = pusher
     app.state.alert_checker = None
+    # IBKR holdings through IB Gateway; None when IB_HOST isn't set.
+    if gateway is None and settings.ib_host:
+        gateway = IBGateway(settings.ib_host, settings.ib_port, settings.ib_client_id, settings.ib_account)
+    app.state.gateway = gateway
+    # What each fund holds changes slowly; a failed lookup is retried after this too.
+    app.state.fund_profiles = TTLCache(6 * 3600, fund_profile_loader)
     # Keyed by (ticker, range key); see app.summary.range_key.
     app.state.summaries = SummaryCache(settings.summary_ttl_seconds)
     # Comparable companies and their ratios, found from the company's industry and sector.
@@ -96,6 +110,7 @@ def create_app(
     app.include_router(watchlist.router)
     app.include_router(alerts.router)
     app.include_router(admin.router)
+    app.include_router(portfolio.router)
 
     static_dir = os.path.abspath(settings.static_dir)
     index = os.path.join(static_dir, "index.html")

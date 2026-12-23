@@ -4,6 +4,7 @@ import { captureTokenFromUrl, clearToken, getToken, setToken } from "./auth";
 import ChartPage from "./pages/ChartPage";
 import AdminPage from "./pages/AdminPage";
 import SummariesPage from "./pages/SummariesPage";
+import PortfolioPage from "./pages/PortfolioPage";
 import WatchlistPage from "./pages/WatchlistPage";
 import { currentRoute, isAppLink, navigate, onNavigate, rememberChart, restoreLastChart, Route } from "./router";
 
@@ -12,10 +13,12 @@ restoreLastChart();
 
 type State = { kind: "loading" } | { kind: "denied"; message: string } | { kind: "ok"; me: Me };
 
-const NAV: { route: Route; label: string }[] = [
+const NAV: { route: Route; label: string; adminOnly?: boolean }[] = [
   { route: "/", label: "Charts" },
   { route: "/watchlist", label: "★ Watchlist" },
   { route: "/summaries", label: "✦ AI Summaries" },
+  // Your IBKR holdings: never shown to share-link viewers.
+  { route: "/portfolio", label: "◔ Portfolio", adminOnly: true },
 ];
 
 /** Follow links to app pages without a reload; anything else (new tab, other sites, /admin) as usual. */
@@ -88,7 +91,7 @@ export default function App() {
           </a>
           {state.kind === "ok" && (
             <span className="nav-links">
-              {NAV.map((n) => (
+              {NAV.filter((n) => isAdmin || !n.adminOnly).map((n) => (
                 <a key={n.route} href={n.route} className={route === n.route ? "active" : ""}>
                   {n.label}
                 </a>
@@ -125,6 +128,8 @@ export default function App() {
           </div>
           {route === "/watchlist" && <WatchlistPage isAdmin={isAdmin} />}
           {route === "/summaries" && <SummariesPage isAdmin={isAdmin} />}
+          {route === "/portfolio" &&
+            (isAdmin ? <PortfolioPage /> : <p className="card">Only the owner can see the portfolio.</p>)}
         </>
       )}
     </div>

@@ -26,6 +26,12 @@ class Settings:
     summary_ttl_seconds: int = 3600
     # How often the price-alert checker runs; 0 turns it off (as in tests).
     alert_interval_seconds: int = 0
+    # IB Gateway's API (see app.ibkr); an empty host turns the portfolio off.
+    ib_host: str = ""
+    ib_port: int = 4003
+    ib_client_id: int = 17
+    # Needed only when the IBKR login manages several accounts.
+    ib_account: str = ""
 
 
 def _flag(name: str) -> bool:
@@ -78,4 +84,8 @@ def get_settings() -> Settings:
         claude_timeout_seconds=int(os.environ.get("CLAUDE_TIMEOUT_SECONDS", "240")),
         summary_ttl_seconds=int(os.environ.get("SUMMARY_TTL_SECONDS", "3600")),
         alert_interval_seconds=int(os.environ.get("ALERT_INTERVAL_SECONDS", "300")),
+        ib_host=os.environ.get("IB_HOST", "").strip(),
+        ib_port=int(os.environ.get("IB_PORT", "4003")),
+        ib_client_id=int(os.environ.get("IB_CLIENT_ID", "17")),
+        ib_account=os.environ.get("IB_ACCOUNT", "").strip(),
     )

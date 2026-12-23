@@ -8,6 +8,7 @@ dependencies = [
   "yfinance>=0.2.54",
   "pandas>=2.2",
   "pywebpush>=2.0",
+  "ib_async>=3.1",
 ]
 
 [project.optional-dependencies]
