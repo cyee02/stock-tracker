@@ -35,7 +35,7 @@ def _iso(d) -> str | None:
 
 @router.get("/me")
 def me(viewer: Viewer = Depends(require_viewer)):
-    return {"role": viewer.role, "name": viewer.name}
+    return {"role": viewer.role, "name": viewer.name, "portfolio": viewer.portfolio}
 
 
 @router.get("/series")

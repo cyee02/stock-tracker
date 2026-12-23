@@ -5,6 +5,7 @@ import ChartPage from "./pages/ChartPage";
 import AdminPage from "./pages/AdminPage";
 import SummariesPage from "./pages/SummariesPage";
 import PortfolioPage from "./pages/PortfolioPage";
+import SettingsPage from "./pages/SettingsPage";
 import WatchlistPage from "./pages/WatchlistPage";
 import { currentRoute, isAppLink, navigate, onNavigate, rememberChart, restoreLastChart, Route } from "./router";
 
@@ -13,12 +14,13 @@ restoreLastChart();
 
 type State = { kind: "loading" } | { kind: "denied"; message: string } | { kind: "ok"; me: Me };
 
-const NAV: { route: Route; label: string; adminOnly?: boolean }[] = [
+const NAV: { route: Route; label: string; show?: (me: Me) => boolean }[] = [
   { route: "/", label: "Charts" },
   { route: "/watchlist", label: "★ Watchlist" },
   { route: "/summaries", label: "✦ AI Summaries" },
-  // Your IBKR holdings: never shown to share-link viewers.
-  { route: "/portfolio", label: "◔ Portfolio", adminOnly: true },
+  // Your IBKR holdings: you, and tailnet users you allowed in Settings → Privacy.
+  { route: "/portfolio", label: "◔ Portfolio", show: (me) => me.portfolio },
+  { route: "/settings", label: "⚙ Settings", show: (me) => me.role === "admin" },
 ];
 
 /** Follow links to app pages without a reload; anything else (new tab, other sites, /admin) as usual. */
@@ -91,7 +93,7 @@ export default function App() {
           </a>
           {state.kind === "ok" && (
             <span className="nav-links">
-              {NAV.filter((n) => isAdmin || !n.adminOnly).map((n) => (
+              {NAV.filter((n) => !n.show || n.show(state.me)).map((n) => (
                 <a key={n.route} href={n.route} className={route === n.route ? "active" : ""}>
                   {n.label}
                 </a>
@@ -129,7 +131,13 @@ export default function App() {
           {route === "/watchlist" && <WatchlistPage isAdmin={isAdmin} />}
           {route === "/summaries" && <SummariesPage isAdmin={isAdmin} />}
           {route === "/portfolio" &&
-            (isAdmin ? <PortfolioPage /> : <p className="card">Only the owner can see the portfolio.</p>)}
+            (state.me.portfolio ? (
+              <PortfolioPage />
+            ) : (
+              <p className="card">The owner hasn't shared the portfolio with you.</p>
+            ))}
+          {route === "/settings" &&
+            (isAdmin ? <SettingsPage /> : <p className="card">Only the owner can change settings.</p>)}
         </>
       )}
     </div>

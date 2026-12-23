@@ -454,6 +454,23 @@ export interface SummariesOverview {
 export interface Me {
   role: "admin" | "viewer";
   name: string;
+  /** May see the owner's portfolio: the owner, and tailnet users the owner allowed. */
+  portfolio: boolean;
+}
+
+export interface TailnetUser {
+  login: string;
+  name: string | null;
+  last_seen: string | null;
+}
+
+export interface PrivacySettings {
+  tailscale_auth: boolean;
+  owner_logins: string[];
+  /** Every tailnet user is treated as the owner, so the viewer list can't keep anyone out. */
+  open_to_tailnet: boolean;
+  portfolio_viewers: (TailnetUser & { added_at: string })[];
+  seen: TailnetUser[];
 }
 
 export interface ShareLink {
@@ -516,6 +533,8 @@ export interface PortfolioResponse {
   warnings: string[];
   asset_classes: AssetClass[];
   tag_options: string[];
+  /** False for tailnet users the owner shared the portfolio with. */
+  can_edit: boolean;
   gateway: GatewayStatus;
 }
 
@@ -561,6 +580,16 @@ export const api = {
     request<{ ok: boolean }>(`/api/portfolio/overrides/${conId}`, {
       method: "PUT",
       body: JSON.stringify({ symbol, asset_class: assetClass, tag }),
+    }),
+  privacySettings: () => request<PrivacySettings>("/api/settings/privacy"),
+  allowPortfolioViewer: (login: string) =>
+    request<PrivacySettings>("/api/settings/privacy/portfolio-viewers", {
+      method: "POST",
+      body: JSON.stringify({ login }),
+    }),
+  removePortfolioViewer: (login: string) =>
+    request<PrivacySettings>(`/api/settings/privacy/portfolio-viewers/${encodeURIComponent(login)}`, {
+      method: "DELETE",
     }),
   clearPortfolioOverride: (conId: number) =>
     request<void>(`/api/portfolio/overrides/${conId}`, { method: "DELETE" }),

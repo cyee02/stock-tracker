@@ -73,6 +73,20 @@ CREATE TABLE IF NOT EXISTS portfolio_overrides (
     updated_at TEXT NOT NULL
 );
 
+-- Tailnet users (by Tailscale login) the owner allowed to see the portfolio.
+CREATE TABLE IF NOT EXISTS portfolio_viewers (
+    login TEXT PRIMARY KEY,
+    added_at TEXT NOT NULL
+);
+
+-- Tailnet users who have opened the app, whether or not they got in, so the
+-- owner can pick them in Settings instead of typing their login.
+CREATE TABLE IF NOT EXISTS tailnet_users (
+    login TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    last_seen TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS alert_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ticker TEXT NOT NULL,
@@ -293,6 +307,48 @@ class Database:
                 """,
                 (con_id, symbol, asset_class, tag, _now()),
             )
+
+    def list_portfolio_viewers(self) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT v.login, v.added_at, u.name, u.last_seen FROM portfolio_viewers v
+                LEFT JOIN tailnet_users u ON u.login = v.login ORDER BY v.added_at
+                """
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def add_portfolio_viewer(self, login: str) -> bool:
+        """False when they were already allowed."""
+        with self._connect() as conn:
+            cur = conn.execute(
+                "INSERT INTO portfolio_viewers (login, added_at) VALUES (?, ?) ON CONFLICT (login) DO NOTHING",
+                (login, _now()),
+            )
+            return cur.rowcount > 0
+
+    def remove_portfolio_viewer(self, login: str) -> bool:
+        with self._connect() as conn:
+            return conn.execute("DELETE FROM portfolio_viewers WHERE login = ?", (login,)).rowcount > 0
+
+    def is_portfolio_viewer(self, login: str) -> bool:
+        with self._connect() as conn:
+            return conn.execute("SELECT 1 FROM portfolio_viewers WHERE login = ?", (login,)).fetchone() is not None
+
+    def record_tailnet_user(self, login: str, name: str) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO tailnet_users (login, name, last_seen) VALUES (?, ?, ?)
+                ON CONFLICT (login) DO UPDATE SET name = excluded.name, last_seen = excluded.last_seen
+                """,
+                (login, name, _now()),
+            )
+
+    def list_tailnet_users(self, limit: int = 50) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM tailnet_users ORDER BY last_seen DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in rows]
 
 
 def _summary_row(row: sqlite3.Row) -> dict:

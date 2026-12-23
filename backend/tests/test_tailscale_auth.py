@@ -43,7 +43,7 @@ def client(tmp_path):
 def test_tailnet_identity_grants_admin_without_any_key(client):
     r = client.get("/api/me", headers=LOGIN)
     assert r.status_code == 200
-    assert r.json() == {"role": "admin", "name": "Yee Chia"}
+    assert r.json() == {"role": "admin", "name": "Yee Chia", "portfolio": True}
 
 
 def test_login_used_when_display_name_absent(client):
@@ -99,7 +99,7 @@ def test_share_links_still_work_alongside_tailnet_identity(client):
     assert created.status_code == 201
     token = created.json()["token"]
     r = client.get("/api/me", headers={"Authorization": f"Bearer {token}"})
-    assert r.json() == {"role": "viewer", "name": "Alice"}
+    assert r.json() == {"role": "viewer", "name": "Alice", "portfolio": False}
 
 
 def test_settings_require_a_key_or_tailscale(monkeypatch):
