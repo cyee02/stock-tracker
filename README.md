@@ -62,6 +62,30 @@ Turn alerts on per device under **★ Watchlist → Price alerts → Turn on for
 
 Alerts use Web Push. The server makes its own signing key (VAPID) on first use and keeps it in the database, and the notifications travel through Apple's or Google's push service, so the phone doesn't need to be on the tailnet to receive them (opening the chart does). The checks run on the server, so nothing is checked while it's asleep. Set `ALERT_INTERVAL_SECONDS=0` to turn the checker off.
 
+## Portfolio
+
+**◔ Portfolio** in the top bar (`/portfolio`) shows your Interactive Brokers account: the total in your base currency, how it splits across asset classes, and every holding with its weight, value and unrealized P&L. Only the owner sees it; share-link viewers don't get the tab and the API refuses them.
+
+Holdings, prices, cash balances and exchange rates all come from IBKR, through **IB Gateway** running next to the app (see [Deploy to a Mac mini](#deploy-to-a-mac-mini)). IBKR refreshes position prices every few minutes; **Refresh** reloads the page's numbers. The connection is read-only: the app can't place or change orders.
+
+Each holding gets two labels:
+
+- **Asset class**: Equities, Bonds, Real Estate, Alternatives or Cash. These add up to 100%. A fund counts as what it holds, not as "ETF": a REIT ETF is Real Estate, a gold or managed-futures fund is Alternatives, and a 60/40 fund splits 60% Equities / 40% Bonds. A fund that's at least 90% one class counts wholly as that class, so an S&P 500 ETF is 100% Equities.
+- **Style**: Momentum, Value, Quality, Growth, Dividend or Low Volatility, read from the fund's name. It's shown beside the class, never instead of it, so a momentum ETF counts once, as Equities.
+
+The class comes from, in order: your own choice; IBKR's security type (bonds, crypto, options and futures); for a stock, IBKR's industry (REITs are Real Estate); for a fund, Yahoo's fund category, then words in its name (gold, bitcoin, managed futures), then what Yahoo says the fund holds. Fund data is cached for 6 hours. Anything still unknown shows as **Unclassified** with a notice; press **Edit** on its row to pick a class or style. Your choices are saved in the database and override the automatic ones, and **Automatic** in the same menu goes back.
+
+Click a class in the allocation table to list only the holdings in it. The line under the title shows whether IB Gateway is connected, since when, and any recent drops.
+
+Without IB Gateway (local development, Fly.io), `IB_HOST` is unset and the page says the gateway isn't set up. Settings:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `IB_HOST` | unset (portfolio off) | IB Gateway's host; `ib-gateway` in `docker-compose.yml` |
+| `IB_PORT` | `4003` | Its API port: 4003 for a live account, 4004 for paper |
+| `IB_CLIENT_ID` | `17` | The API client id this app connects with |
+| `IB_ACCOUNT` | unset | Which account, only if the login manages several |
+
 ## Install on iPhone
 
 The site is a web app you can add to the Home Screen. Open it in **Safari** (other iPhone browsers only add a bookmark), tap **Share → Add to Home Screen**, and it opens full screen with its own icon, named **Stocks**. On phones, a drag on a chart scrolls the page instead of zooming; use the range buttons or the slider to change dates.
@@ -120,6 +144,9 @@ supported way to run it — see [Serve it on your tailnet](#serve-it-on-your-tai
 - **People you share with**: open `/admin`, type a name, click **Create link**, and send them the URL. It's shown only once because only a hash is stored. Each person has their own link. **Revoke** cuts off that person immediately, and the table shows when each link was last used.
 - Anyone without a valid token sees "Access required".
 
+The Portfolio page and its API (`/api/portfolio`) are owner-only: share links
+never see holdings.
+
 `ADMIN_KEY` is optional when `TAILSCALE_AUTH=1`; otherwise it is required and
 must be at least 16 characters. To revoke *everything*, including your own
 sessions, rotate `ADMIN_KEY` and revoke all links.
@@ -130,7 +157,8 @@ sessions, rotate `ADMIN_KEY` and revoke all links.
 backend/   FastAPI app (yfinance data, bands, SQLite share links, saved AI
            summaries and the watchlist, Claude CLI summarizer in app/summary.py,
            financial analysis with peers in app/fin_summary.py,
-           price-alert checker in app/alerts.py) + pytest tests
+           price-alert checker in app/alerts.py, IB Gateway connection in
+           app/ibkr.py, portfolio classification in app/portfolio.py) + pytest tests
 frontend/  React + TypeScript + Vite, Plotly charts; public/ holds the web-app
            manifest, icons and the service worker for push notifications
 scripts/   dev.sh — local setup and run; restart.sh — restart on the current branch;
@@ -143,7 +171,7 @@ deploy/    deploy.sh — build and restart the Docker deployment; import-db.sh �
            load an existing database into it; zshrc.example;
            tailscale-serve.json — the sidecar's HTTPS → app proxy config
 Dockerfile Single container: builds the frontend, adds the Claude CLI, serves from FastAPI
-docker-compose.yml  The app plus a Tailscale sidecar, for the Mac mini
+docker-compose.yml  The app, a Tailscale sidecar and IB Gateway, for the Mac mini
 fly.toml   Fly.io deployment config
 ```
 
@@ -243,11 +271,17 @@ To use a different machine name, change `x-tailnet-name` at the top of
 
 How it fits together:
 
-- `docker-compose.yml` runs two containers. `tailscale` joins the tailnet and
+- `docker-compose.yml` runs three containers. `tailscale` joins the tailnet and
   serves HTTPS ([deploy/tailscale-serve.json](deploy/tailscale-serve.json)).
   `app` shares its network and listens on `127.0.0.1:8080` with
   `--no-proxy-headers`, so Tailscale's identity header is trusted exactly as it is
   with `start-tailscale.sh` (see [Access control](#access-control)).
+  `ib-gateway` is IBKR's IB Gateway, kept logged in by IBC, for the
+  [Portfolio](#portfolio) page. Its API is read-only and reachable only from the
+  other containers, not from the Mac mini or the tailnet. It restarts every night
+  at `IB_AUTO_RESTART_TIME` (default 11:45 PM in `TZ`) without needing 2FA.
+  Its image is pinned to a version: the image switches from IBC to ibcontroller
+  no earlier than 2027-01-10, which breaks its settings.
 - The database lives in the `stock-tracker_app-data` volume and the tailnet
   identity in `stock-tracker_tailscale-state`. Both survive redeploys.
 - `.github/workflows/deploy.yml` runs `pytest` and the frontend build on a
@@ -257,7 +291,8 @@ How it fits together:
   Tailscale sidecar has logged in and is serving. Otherwise the deploy fails with
   the reason. The runner connects out to
   GitHub, so the Mac mini needs no inbound access.
-- Keys (`TS_AUTHKEY_STOCK_TRACKER`, `CLAUDE_CODE_OAUTH_TOKEN`) live only on the Mac mini, in
+- Keys (`TS_AUTHKEY_STOCK_TRACKER`, `CLAUDE_CODE_OAUTH_TOKEN`, and the IBKR login
+  `TWS_USERID` / `TWS_PASSWORD`) live only on the Mac mini, in
   `~/.zshrc`. They never go to GitHub. The runner runs as a background service
   and doesn't load `~/.zshrc`, so `deploy.sh` reads any missing variables from it
   through an interactive `zsh`. It prints only whether each one is set, has the
@@ -285,14 +320,20 @@ On the **Mac mini**, unless noted.
    `claude setup-token`, then copy the `sk-ant-oat01-…` it prints.
 5. **Keys and settings.** Add the `export` lines from
    [deploy/zshrc.example](deploy/zshrc.example) to `~/.zshrc`, and fill in
-   `TS_AUTHKEY_STOCK_TRACKER`, `CLAUDE_CODE_OAUTH_TOKEN`, `TZ`, and preferably
-   `TAILSCALE_ALLOWED_LOGINS` (your tailnet login). Then:
+   `TS_AUTHKEY_STOCK_TRACKER`, `CLAUDE_CODE_OAUTH_TOKEN`, `TZ`, `TWS_USERID` and
+   `TWS_PASSWORD` (your IBKR username and password, for the Portfolio page),
+   and preferably `TAILSCALE_ALLOWED_LOGINS` (your tailnet login). Then:
 
    ```bash
    chmod 600 ~/.zshrc
    source ~/.zshrc
-   for v in TS_AUTHKEY_STOCK_TRACKER CLAUDE_CODE_OAUTH_TOKEN; do [ -n "${(P)v}" ] && echo "$v: set" || echo "$v: MISSING"; done
+   for v in TS_AUTHKEY_STOCK_TRACKER CLAUDE_CODE_OAUTH_TOKEN TWS_USERID TWS_PASSWORD; do [ -n "${(P)v}" ] && echo "$v: set" || echo "$v: MISSING"; done
    ```
+
+   IBKR allows one session per username, so IB Gateway and your phone or the
+   IBKR website log each other out if they share one. A second username made for
+   the gateway (Users & Access Rights in IBKR's Client Portal settings) avoids that, but
+   needs its own market data subscriptions.
 
    That check prints only whether each key is set. Don't `echo` the keys
    themselves.
@@ -332,6 +373,11 @@ On the **Mac mini**, unless noted.
    appears in the Tailscale admin console. Open its **⋯ menu → Disable key
    expiry**, so it doesn't drop off the tailnet in 180 days. Then open
    `https://stock-tracker.<tailnet>.ts.net`.
+9. **IBKR login.** When `ib-gateway` first starts, IBKR Mobile asks you to
+   approve the login. Approve it; the Portfolio page works within a minute. You
+   approve again once a week (IBKR's weekly re-authentication) and whenever the
+   `ib-gateway` container is recreated, for example after its settings in
+   `docker-compose.yml` change. A missed prompt is retried.
 
 ### Moving existing data over (optional)
 
@@ -373,7 +419,10 @@ price alerts on again.
 - Merging to `main` deploys it. Follow progress in the repo's **Actions** tab.
   A failing test stops the deploy, and the running version stays up.
 - Deploy by hand on the Mac mini from any checkout: `./deploy/deploy.sh`.
-- Logs: `docker compose -p stock-tracker logs -f app`.
+- Logs: `docker compose -p stock-tracker logs -f app` (or `ib-gateway`).
+- IB Gateway's connection: the line under the Portfolio title, or
+  `/api/portfolio/status`, shows whether it's connected, since when, and recent
+  drops.
 - Stop: `docker compose -p stock-tracker down`. This keeps the volumes and data.
   Adding `-v` would delete them.
 
@@ -391,6 +440,12 @@ price alerts on again.
   `TS_AUTHKEY_STOCK_TRACKER` was missing, expired or already used. Put in a new
   key in `~/.zshrc`, run `docker volume rm stock-tracker_tailscale-state`, then
   `./deploy/deploy.sh`.
+- **The Portfolio page says it can't reach IBKR.** The gateway is restarting or
+  waiting for 2FA: approve the IBKR Mobile prompt. If no prompt comes, check
+  `docker compose -p stock-tracker logs ib-gateway` and that `TWS_USERID` and
+  `TWS_PASSWORD` are set (step 5); after changing them, run `./deploy/deploy.sh`.
+  "set IB_ACCOUNT" means the login manages several accounts: export
+  `IB_ACCOUNT` with the one to show.
 - **Summaries say "Not logged in".** `CLAUDE_CODE_OAUTH_TOKEN` is missing or
   expired. Make a new one with `claude setup-token`, put it in `~/.zshrc`, and
   run `./deploy/deploy.sh`.
